@@ -3,10 +3,13 @@
 // published spreadsheets. Nothing here reshapes the numbers.
 
 import type { Area, CaveatRule, HomelessnessDataset, LhaDataset, Measure } from "../types.js";
+import type { TaDataset } from "./ta.js";
 
 export interface Catalogue {
   homelessness: HomelessnessDataset;
   lha: LhaDataset;
+  /** The current quarterly release. Optional so the app still runs if it is absent. */
+  ta: TaDataset | null;
   caveats: CaveatRule[];
   areaByCode: Map<string, Area>;
   areaByName: Map<string, Area>;
@@ -20,12 +23,15 @@ const base = import.meta.env?.BASE_URL ?? "/";
 
 export async function loadCatalogue(): Promise<Catalogue> {
   if (cat) return cat;
-  const [homelessness, lha, caveats] = await Promise.all([
+  const [homelessness, lha, caveats, ta] = await Promise.all([
     fetch(`${base}data/homelessness.json`).then((r) => r.json()),
     fetch(`${base}data/lha.json`).then((r) => r.json()),
     fetch(`${base}data/caveats.json`).then((r) => r.json()),
+    fetch(`${base}data/ta.json`)
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null),
   ]);
-  cat = index(homelessness, lha, caveats);
+  cat = index(homelessness, lha, caveats, ta);
   return cat;
 }
 
@@ -34,8 +40,9 @@ export function setCatalogue(
   homelessness: HomelessnessDataset,
   lha: LhaDataset,
   caveats: CaveatRule[],
+  ta: TaDataset | null = null,
 ): Catalogue {
-  cat = index(homelessness, lha, caveats);
+  cat = index(homelessness, lha, caveats, ta);
   return cat;
 }
 
@@ -43,6 +50,7 @@ function index(
   homelessness: HomelessnessDataset,
   lha: LhaDataset,
   caveats: CaveatRule[],
+  ta: TaDataset | null,
 ): Catalogue {
   const areaByCode = new Map<string, Area>();
   const areaByName = new Map<string, Area>();
@@ -56,7 +64,7 @@ function index(
   }
   const measureById = new Map<string, Measure>();
   for (const m of homelessness.measures) measureById.set(m.id, m);
-  return { homelessness, lha, caveats, areaByCode, areaByName, measureById, brmaByName };
+  return { homelessness, lha, ta, caveats, areaByCode, areaByName, measureById, brmaByName };
 }
 
 export function catalogue(): Catalogue {

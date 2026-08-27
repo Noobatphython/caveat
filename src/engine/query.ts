@@ -485,13 +485,18 @@ function bedroomLabel(id: string): string {
 // ---------------------------------------------------------------------------
 
 export function listAreas(args: {
-  dataset?: "homelessness" | "lha";
+  dataset?: "homelessness" | "lha" | "temporary-accommodation";
   type?: string;
   contains?: string;
   limit?: number;
 }): { total: number; shown: string[] } {
   const c = catalogue();
-  const ds = args.dataset === "lha" ? c.lha.areas : c.homelessness.areas;
+  const ds =
+    args.dataset === "lha"
+      ? c.lha.areas
+      : args.dataset === "temporary-accommodation"
+        ? (c.ta?.areas ?? [])
+        : c.homelessness.areas;
   let pool = ds;
   if (args.type) pool = pool.filter((a) => a.type === args.type);
   if (args.contains) {

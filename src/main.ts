@@ -12,6 +12,7 @@ import { renderRail } from "./ui/rail.js";
 import { helpDialog } from "./ui/help.js";
 import { renderFindings } from "./ui/findings.js";
 import { renderAuditView } from "./ui/audit-view.js";
+import { renderTa } from "./ui/ta-view.js";
 import {
   findingCounts,
   renderAreas,
@@ -27,6 +28,7 @@ const VIEWS: { id: string; label: string }[] = [
   { id: "areas", label: "One area" },
   { id: "ranking", label: "Ranking" },
   { id: "compare", label: "Compare years" },
+  { id: "temporary-accommodation", label: "Temporary accom." },
   { id: "housing-costs", label: "Housing costs" },
   { id: "findings", label: "Findings" },
   { id: "audit", label: "Agent activity" },
@@ -201,8 +203,9 @@ function drawNav(side: HTMLElement, rerender: () => void) {
       h(
         "p",
         { style: "font-size:12px;color:var(--muted);padding:0 9px;margin:0;line-height:1.5" },
-        "Statutory homelessness case flows, MHCLG. Local Housing Allowance rates, VOA. Both " +
-          "under the Open Government Licence v3.0.",
+        "Statutory homelessness case flows and the current quarterly temporary " +
+          "accommodation tables, MHCLG. Local Housing Allowance rates, VOA. All under the " +
+          "Open Government Licence v3.0.",
       ),
     ),
   );
@@ -215,6 +218,7 @@ function drawStage(stage: HTMLElement, rerender: () => void) {
     case "areas": node = renderAreas(rerender); break;
     case "ranking": node = renderRanking(rerender); break;
     case "compare": node = renderCompare(rerender); break;
+    case "temporary-accommodation": node = renderTa(rerender); break;
     case "housing-costs": node = renderHousing(rerender); break;
     case "findings": node = renderFindings(rerender); break;
     case "audit": node = renderAuditView(rerender); break;

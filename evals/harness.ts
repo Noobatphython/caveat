@@ -26,6 +26,7 @@ export function loadFixtures(): void {
     readJson("homelessness.json"),
     readJson("lha.json"),
     readJson("caveats.json"),
+    readJson("ta.json"),
   );
   setNavigator({
     openView: (v) => `Opened the ${v} view.`,

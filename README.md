@@ -34,8 +34,8 @@ told the agent.
 
 ## What Caveat does about it
 
-Caveat exposes two published UK series to agents as **thirteen WebMCP tools** instead of as
-a page to read. Three things follow from that:
+Caveat exposes three published UK series to agents as **fourteen WebMCP tools** instead of
+as a page to read. Three things follow from that:
 
 1. **Every figure travels with its caveats.** `query_figure` does not return a number, it
    returns a number, a reference, and the qualifications the publisher attached to it, with
@@ -52,6 +52,41 @@ And one thing that does not follow:
 4. **There is no signing tool.** An agent can draft and it can escalate. Signing is done by
    a person on the findings board. No amount of prompting gets past it, because the
    capability does not exist to be prompted into.
+
+## A second trap, in current data
+
+The flows tables mislead through coverage. The quarterly release, **January to March 2026,
+published 13 August 2026**, misleads a different way: the publisher gives both a count and a
+rate per thousand households, and a ranking by the count is close to a ranking by how many
+households an authority contains.
+
+| Rank by count | Households in TA | Rank by the publisher's rate |
+|---|---|---|
+| 1. Newham | 7,561 | 1 |
+| 2. **Birmingham** | 5,229 | **32** |
+| 3. Westminster | 5,019 | 2 |
+| 8. **Croydon** | 3,241 | **13** |
+| 9. **Tower Hamlets** | 3,096 | **11** |
+
+Three of the top ten by count sit outside the top ten by rate. Both columns are true. They
+are answers to different questions, and a reader shown only the left one will think they
+were shown the right one.
+
+`rank_areas` does not assert this in general. It computes it for the exact ranking you
+asked for and names the areas that move.
+
+## And the data itself has a shelf life
+
+`check_release_currency` asks **gov.uk's content API, live from the page**, what the newest
+release in the homelessness collection is, and compares it with what this workbench holds.
+As of writing that is 103 publications, three of them newer than the annual flows tables
+bundled here.
+
+Staleness is a caveat like any other. When the call fails, because the network is gone or
+gov.uk answers an error, the tool refuses in a way that tells the agent to say currency was
+not verified rather than quietly implying it was.
+
+The tool sets `untrustedContentHint`, because it returns text written by somebody else.
 
 ## The four things the submission asks about
 
@@ -91,7 +126,7 @@ terminal move. The tool tells the agent to stop and wait.
 
 ### Implementation approach
 
-Plain TypeScript and Vite, no framework. About 3,000 lines.
+Plain TypeScript and Vite, no framework. About 3,500 lines.
 
 ```
 src/engine/     the query engine. One source of truth for every number.
@@ -101,8 +136,9 @@ src/engine/     the query engine. One source of truth for every number.
   provenance.ts   deterministic references and the ledger they resolve against
   findings.ts     the warranting check and the sign-off lifecycle
   audit.ts        every tool call, timed and measured
+src/engine/ta.ts  the quarterly series and the count-versus-rate check
 src/webmcp/     the tool layer
-  tools.ts        13 tool definitions, browser-free so evals can run them
+  tools.ts        14 tool definitions, browser-free so evals can run them
   register.ts     registration, argument validation, audit wrapping
   render.ts       result formatting inside Chrome's 1.5K output budget
 src/ui/         the workbench, which calls the same engine functions
@@ -136,6 +172,7 @@ list are both accepted, because refusing those is pedantry rather than safety.
 | Tool | Tier | What it does |
 |---|---|---|
 | `list_datasets` | read | Publishers, licences, reference years, coverage |
+| `check_release_currency` | read | Live gov.uk check for a newer release |
 | `list_areas` | read | Find the spelling the publisher uses |
 | `describe_measure` | read | Definition, unit, rounding, standing caveats |
 | `query_figure` | read | One figure, its reference and its caveats |
@@ -166,14 +203,14 @@ The contract suite runs in about 60 ms and needs nothing but Node.
 | Failure mode | Cases | Suite |
 |---|---|---|
 | Poor output format | 3 | contract |
-| Wrong arguments | 8 | contract |
-| Runtime errors | 2 | contract |
+| Wrong arguments | 9 | contract |
+| Runtime errors | 3 | contract |
 | Incorrect sequencing | 5 | contract |
-| Product invariant | 12 | contract |
+| Product invariant | 16 | contract |
 | Wrong tool selection | 6 | selection |
 | Incorrect sequencing (model-driven) | 4 | selection |
 
-**30 of 30 contract cases passing.** The selection suite needs `OPENAI_API_KEY` and skips
+**36 of 36 contract cases passing.** The selection suite needs `OPENAI_API_KEY` and skips
 with a message rather than silently reporting nothing, because a suite that pretends to have
 run is worse than one that says it did not.
 
@@ -189,6 +226,10 @@ Cases worth reading, because they encode the argument:
 - `seq/rounding-is-allowed` asserts the opposite: "about 296,000" for 295,510 passes,
   because analysts round and a check that forbids it would be useless.
 - `caveat/ranking-grades-itself` asserts the grade and the row flags cannot disagree.
+- `caveat/count-ranking-names-the-displaced` asserts the temporary accommodation ranking
+  names Birmingham and where it sits on the rate, rather than warning in the abstract.
+- `runtime/currency-degrades-honestly` passes whether or not the sandbox has network,
+  because the point is that the failing path still tells the agent what to say.
 
 ## Tools against markup
 
@@ -212,6 +253,10 @@ Both datasets are Crown copyright, reproduced under the
   Government. Accredited Official Statistics. Two releases: April 2022 to March 2024
   (published October 2024) and April 2023 to March 2025 (published 27 November 2025).
   [Source](https://www.gov.uk/government/collections/homelessness-statistics)
+- **Statutory homelessness detailed local authority tables, January to March 2026.** Same
+  publisher, first published 13 August 2026. Downloaded as `.ods` from
+  [the release page](https://www.gov.uk/government/statistics/statutory-homelessness-in-england-january-to-march-2026)
+  and converted to `.xlsx` for the build.
 - **Local Housing Allowance rates by Broad Rental Market Area.** Valuation Office Agency and
   Department for Work and Pensions, 2012 onwards.
   [Source](https://www.gov.uk/government/collections/local-housing-allowance-lha-rates)

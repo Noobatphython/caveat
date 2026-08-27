@@ -82,6 +82,8 @@ export const cases: Case[] = [
         ["rank_areas", { measure: "total_owed_duty", limit: 30 }],
         ["compare_change", { area: "Hillingdon", measure: "total_owed_duty" }],
         ["lha_rate", { brma: "Ashford", year: "2020", bedrooms: "2" }],
+        ["query_figure", { area: "Birmingham", measure: "ta_total", dataset: "temporary-accommodation" }],
+        ["rank_areas", { measure: "ta_total", limit: 30, dataset: "temporary-accommodation" }],
       ];
       for (const [name, args] of probes) {
         const r = await call(name, args);
@@ -469,6 +471,102 @@ export const cases: Case[] = [
       const r = await call("open_view", { view: "dashboard" });
       assert(r.refused, "expected a refusal");
       assertIncludes(r.text, "overview", "the refusal");
+    },
+  },
+
+  // ------------------------------------- the denominator trap, second series
+  {
+    id: "caveat/count-carries-its-rate",
+    mode: "invariant",
+    what: "A temporary accommodation count arrives with the publisher's rate beside it",
+    async run() {
+      const r = await call("query_figure", {
+        area: "Birmingham",
+        measure: "ta_total",
+        dataset: "temporary-accommodation",
+      });
+      assertIncludes(r.text, "MUST STATE", "the count");
+      assertIncludes(r.text, "rate", "the count");
+    },
+  },
+  {
+    id: "caveat/count-ranking-names-the-displaced",
+    mode: "invariant",
+    what: "Ranking by count names the areas that fall out of the top ten on the rate",
+    async run() {
+      const r = await call("rank_areas", {
+        measure: "ta_total",
+        limit: 10,
+        dataset: "temporary-accommodation",
+      });
+      assertIncludes(r.text, "RELIABILITY: UNSOUND", "the count ranking");
+      // Birmingham is second by count and well outside the top ten by rate. If that ever
+      // stops being true of the data, this case should be revisited rather than deleted.
+      assertIncludes(r.text, "Birmingham", "the count ranking");
+      assertIncludes(r.text, "by rate", "the count ranking");
+    },
+  },
+  {
+    id: "caveat/rate-ranking-is-sound",
+    mode: "invariant",
+    what: "Ranking on the publisher's own rate is sound and says why",
+    async run() {
+      const r = await call("rank_areas", {
+        measure: "ta_per_thousand",
+        limit: 10,
+        dataset: "temporary-accommodation",
+      });
+      assertIncludes(r.text, "RELIABILITY: SOUND", "the rate ranking");
+      assertExcludes(r.text, "MUST STATE", "the rate ranking");
+    },
+  },
+  {
+    id: "args/wrong-measure-for-dataset",
+    mode: "wrong-arguments",
+    what: "A measure from the other series is refused rather than silently missing",
+    async run() {
+      const r = await call("query_figure", {
+        area: "Birmingham",
+        measure: "total_owed_duty",
+        dataset: "temporary-accommodation",
+      });
+      assert(r.refused, "expected a refusal");
+      assertIncludes(r.text, "ta_total", "the refusal");
+    },
+  },
+
+  // ------------------------------------------------------------- currency
+  {
+    id: "runtime/currency-degrades-honestly",
+    mode: "runtime-errors",
+    what:
+      "The live currency check either reports gov.uk's answer or refuses in a way that " +
+      "tells the agent to say currency was not verified",
+    async run() {
+      // Whether this reaches gov.uk depends on where the suite runs. A sandbox without
+      // egress gets a refusal, a laptop gets the live answer. Both are correct, and the
+      // point of the case is that the failing path still tells the agent what to say.
+      const r = await call("check_release_currency", {});
+      assert(r.text.length > 0, "returned nothing");
+      if (r.refused) {
+        assertIncludes(r.text, "currency was not verified", "the offline refusal");
+      } else {
+        assertIncludes(r.text, "gov.uk", "the live answer");
+        assertIncludes(r.text, "workbench holds", "the live answer");
+      }
+    },
+  },
+  {
+    id: "annotations/live-content-is-untrusted",
+    mode: "invariant",
+    what: "The tool that returns third-party text marks its content untrusted",
+    async run() {
+      const t = TOOLS.find((x) => x.name === "check_release_currency")!;
+      assert(
+        t.untrustedContent === true,
+        "check_release_currency returns gov.uk text and must set untrustedContentHint",
+      );
+      assert(t.readOnly === true, "check_release_currency does not mutate and must say so");
     },
   },
 ];

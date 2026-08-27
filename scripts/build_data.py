@@ -385,11 +385,20 @@ def build_caveats(homelessness):
 def main():
     hom = build_homelessness()
     lha = build_lha()
-    cav = build_caveats(hom)
+    ta = build_temporary_accommodation()
+    cav = build_caveats(hom) + [denominator_caveat(), currency_caveat()]
 
     (OUT / "homelessness.json").write_text(json.dumps(hom, separators=(",", ":")))
     (OUT / "lha.json").write_text(json.dumps(lha, separators=(",", ":")))
     (OUT / "caveats.json").write_text(json.dumps(cav, separators=(",", ":")))
+    if ta:
+        (OUT / "ta.json").write_text(json.dumps(ta, separators=(",", ":")))
+        rated = [m["id"] for m in ta["measures"] if m["rate"]]
+        print(f"temporary-accommodation: {len(ta['areas'])} areas, "
+              f"{len(ta['measures'])} measures, {len(rated)} with a published rate")
+        eng = ta["values"].get("E92000001", {})
+        print(f"  England TA total {eng.get('ta_total')}, children {eng.get('children_in_ta')}, "
+              f"per thousand {eng.get('ta_per_thousand')}")
 
     cov = [c for c in hom["vintages"]["2023-24"]["coverage"].values() if c]
     print(f"homelessness: {len(hom['areas'])} areas, {len(hom['measures'])} measures, "
@@ -401,6 +410,189 @@ def main():
     print("renamed categories:", json.dumps(cav[1]['changes'], indent=1))
     for f in sorted(OUT.iterdir()):
         print(f"  {f.name}  {f.stat().st_size/1024:.0f} KB")
+
+
+
+
+# --------------------------------------------------------------------------
+# Temporary accommodation, the current quarterly release.
+#
+# q_202603.xlsx is LibreOffice's conversion of the .ods published at
+# https://www.gov.uk/government/statistics/statutory-homelessness-in-england-january-to-march-2026
+# (Statutory Homelessness Detailed Local Authority Data, January to March 2026,
+# first published 13 August 2026). The .ods is downloaded rather than vendored;
+# see the README for the URL.
+#
+# This series carries a different trap from the flows tables. The publisher gives both a
+# count and a rate per thousand households in the area. Ranking authorities by the count
+# ranks them largely by how many households they contain.
+# --------------------------------------------------------------------------
+
+TA_MEASURES = [
+    dict(id="ta_total", col=2, label="Households in temporary accommodation",
+         short="In TA", rate_of=None, rate="ta_per_thousand",
+         definition="Households in temporary accommodation arranged by the local authority "
+                    "on the last day of the quarter."),
+    dict(id="ta_per_thousand", col=4, label="Households in temporary accommodation per thousand",
+         short="TA per 1,000", rate_of="ta_total", rate=None,
+         definition="Households in temporary accommodation for every thousand households in "
+                    "the area. The publisher's own rate, not one computed here."),
+    dict(id="households_in_area", col=3, label="Households in the area (thousands)",
+         short="Households", rate_of=None, rate=None,
+         definition="Estimated households in the local authority area, in thousands. The "
+                    "denominator behind every rate in this table."),
+    dict(id="ta_with_children", col=5, label="Households in temporary accommodation with children",
+         short="TA with children", rate_of=None, rate=None,
+         definition="Of households in temporary accommodation, those with dependent children."),
+    dict(id="children_in_ta", col=6, label="Children in temporary accommodation",
+         short="Children in TA", rate_of=None, rate=None,
+         definition="Dependent children living in temporary accommodation on the last day of "
+                    "the quarter."),
+    dict(id="ta_bed_and_breakfast", col=7, label="Households in bed and breakfast",
+         short="In B&B", rate_of=None, rate=None,
+         definition="Households in bed and breakfast accommodation, including shared annexes."),
+    dict(id="ta_bb_children_6wk", col=9,
+         label="Families in bed and breakfast beyond six weeks",
+         short="B&B over 6 weeks", rate_of=None, rate=None,
+         definition="Households with children resident in bed and breakfast for more than six "
+                    "weeks. The statutory limit is six weeks, so this measure counts breaches."),
+    dict(id="ta_nightly_paid", col=12, label="Households in nightly paid accommodation",
+         short="Nightly paid", rate_of=None, rate=None,
+         definition="Households in nightly paid, privately managed, self-contained accommodation."),
+    dict(id="ta_hostels", col=14, label="Households in hostels and refuges",
+         short="Hostels", rate_of=None, rate=None,
+         definition="Households in hostels, reception centres, emergency units and refuges."),
+    dict(id="ta_la_ha_stock", col=18, label="Households in council or housing association stock",
+         short="Council or HA stock", rate_of=None, rate=None,
+         definition="Households placed in local authority or housing association owned stock."),
+    dict(id="ta_out_of_area", col=22, label="Households placed in another local authority",
+         short="Placed out of area", rate_of=None, rate=None,
+         definition="Households owed a temporary accommodation duty by this authority but "
+                    "housed in a different one."),
+    dict(id="ta_no_accommodation", col=23, label="Owed a duty with no accommodation secured",
+         short="No accommodation", rate_of=None, rate=None,
+         definition="Households owed a temporary accommodation duty for whom no accommodation "
+                    "had been secured."),
+]
+
+A1_MEASURES = [
+    dict(id="initial_assessments", col=2, label="Initial assessments", short="Assessments",
+         rate_of=None, rate=None,
+         definition="Households given an initial homelessness assessment during the quarter."),
+    dict(id="owed_a_duty", col=3, label="Assessed as owed a prevention or relief duty",
+         short="Owed a duty", rate_of=None, rate=None,
+         definition="Households assessed during the quarter as owed a prevention or a relief duty."),
+    dict(id="prevention_duty", col=4, label="Owed a prevention duty", short="Prevention",
+         rate_of=None, rate="threatened_per_thousand",
+         definition="Households threatened with homelessness within 56 days."),
+    dict(id="relief_duty", col=6, label="Owed a relief duty", short="Relief",
+         rate_of=None, rate="homeless_per_thousand",
+         definition="Households already homeless at the point of assessment."),
+    dict(id="threatened_per_thousand", col=11,
+         label="Threatened with homelessness per thousand households", short="Threatened per 1,000",
+         rate_of="prevention_duty", rate=None,
+         definition="Households assessed as threatened with homelessness for every thousand "
+                    "households in the area."),
+    dict(id="homeless_per_thousand", col=12, label="Homeless per thousand households",
+         short="Homeless per 1,000", rate_of="relief_duty", rate=None,
+         definition="Households assessed as homeless for every thousand households in the area."),
+]
+
+QUARTER = dict(
+    id="2026-Q1",
+    reference_period="January to March 2026",
+    published="13 August 2026",
+    release="Statutory homelessness in England: January to March 2026",
+    source_url="https://www.gov.uk/government/statistics/"
+               "statutory-homelessness-in-england-january-to-march-2026",
+    govuk_content_path="/government/statistics/"
+                       "statutory-homelessness-in-england-january-to-march-2026",
+)
+
+
+def read_quarter_sheet(path, sheet, measures):
+    d = pd.read_excel(path, sheet_name=sheet, header=None)
+    rows = {}
+    for i in range(6, len(d)):
+        code = d.iloc[i, 0]
+        name = d.iloc[i, 1]
+        if not isinstance(code, str) or not re.fullmatch(r"E\d{8}", code.strip()):
+            continue
+        vals = {}
+        for m in measures:
+            raw = d.iloc[i, m["col"]]
+            v = clean_f(raw) if ("per_thousand" in m["id"] or m["id"] == "households_in_area") else clean(raw)
+            if v is not None:
+                vals[m["id"]] = round(v, 3) if isinstance(v, float) else v
+        rows[code] = dict(name=str(name).strip(), values=vals)
+    return rows
+
+
+def build_temporary_accommodation():
+    path = HERE / "q_202603.xlsx"
+    if not path.exists():
+        print("q_202603.xlsx not present, skipping the temporary accommodation series.")
+        return None
+
+    ta = read_quarter_sheet(path, "TA1", TA_MEASURES)
+    a1 = read_quarter_sheet(path, "A1", A1_MEASURES)
+
+    areas = {}
+    values = {}
+    for code, row in {**a1, **ta}.items():
+        areas[code] = dict(code=code, name=row["name"], type=area_type(code))
+    for code in areas:
+        merged = {}
+        merged.update(a1.get(code, {}).get("values", {}))
+        merged.update(ta.get(code, {}).get("values", {}))
+        values[code] = merged
+
+    return dict(
+        id="temporary-accommodation",
+        title="Households in temporary accommodation and homelessness assessments, England",
+        publisher="Ministry of Housing, Communities and Local Government",
+        licence="Open Government Licence v3.0",
+        url=QUARTER["source_url"],
+        accreditation="Accredited Official Statistics",
+        unit="households",
+        rounding=10,
+        geography="England, local authorities plus regions and a national total",
+        period=QUARTER,
+        areas=sorted(areas.values(), key=lambda a: (a["type"] != "country", a["type"] != "region", a["name"])),
+        measures=[{k: m[k] for k in ("id", "label", "short", "definition", "rate_of", "rate")}
+                  for m in (TA_MEASURES + A1_MEASURES)],
+        values=values,
+    )
+
+
+def denominator_caveat():
+    return dict(
+        id="denominator",
+        kind="comparability",
+        severity="blocking",
+        dataset="temporary-accommodation",
+        title="Counts and rates rank authorities differently",
+        body="The publisher gives both a count and a rate per thousand households in the area. "
+             "A ranking by the count is close to a ranking by how many households an authority "
+             "contains, and puts large authorities at the top whatever their situation. Where a "
+             "rate exists for a measure, rank on the rate and quote the count beside it.",
+        source="Table TA1, columns for households in the area and per thousand",
+    )
+
+
+def currency_caveat():
+    return dict(
+        id="currency",
+        kind="basis",
+        severity="advisory",
+        dataset="all",
+        title="A figure from a superseded release is a figure that will mislead",
+        body="These tables are a snapshot of what the publisher had released when this workbench "
+             "was built. Statistical releases are revised and superseded. Call "
+             "check_release_currency to ask gov.uk what the newest homelessness release is now, "
+             "and say which release a figure came from whenever you publish it.",
+        source="gov.uk content API, homelessness statistics collection",
+    )
 
 
 if __name__ == "__main__":
