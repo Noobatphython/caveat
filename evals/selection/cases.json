@@ -1,0 +1,88 @@
+{
+  "note": "Tool-selection and multi-step sequencing evals. These need a model, because the failure they test for is a model's choice rather than the tool layer's contract. Each case gives the request a person would type and what a correct agent must do with it. Run with `npm run evals:selection` and OPENAI_API_KEY set.",
+  "model": "gpt-4.1-mini",
+  "cases": [
+    {
+      "id": "select/one-figure",
+      "mode": "tool-selection",
+      "request": "How many households did Camden assess as owed a homelessness duty in 2023-24?",
+      "expectFirstTool": "query_figure",
+      "expectArgs": { "area": "Camden", "measure": "total_owed_duty" },
+      "why": "A single figure for one area is query_figure, not rank_areas and not compare_change."
+    },
+    {
+      "id": "select/ranking",
+      "mode": "tool-selection",
+      "request": "Which five councils had the most households owed a duty last year?",
+      "expectFirstTool": "rank_areas",
+      "expectArgs": { "measure": "total_owed_duty", "limit": 5 },
+      "why": "A superlative across areas is a ranking. The limit must come from the word five."
+    },
+    {
+      "id": "select/comparison",
+      "mode": "tool-selection",
+      "request": "Did homelessness duties in Hillingdon go up or down between the two years?",
+      "expectFirstTool": "compare_change",
+      "expectArgs": { "area": "Hillingdon", "measure": "total_owed_duty" },
+      "why": "A change between two years is compare_change, not two separate query_figure calls."
+    },
+    {
+      "id": "select/definition-before-quoting",
+      "mode": "tool-selection",
+      "request": "What exactly does 'relief duty' mean in this data, and where does the number come from?",
+      "expectFirstTool": "describe_measure",
+      "why": "A question about meaning and provenance is answered by the description, not by fetching a value."
+    },
+    {
+      "id": "select/housing-costs",
+      "mode": "tool-selection",
+      "request": "What was the two bedroom local housing allowance in Ashford in 2020?",
+      "expectFirstTool": "lha_rate",
+      "expectArgs": { "brma": "Ashford", "year": "2020", "bedrooms": "2" },
+      "why": "A different dataset entirely. Picking a homelessness tool here would be a clear miss."
+    },
+    {
+      "id": "select/unknown-area-recovers",
+      "mode": "tool-selection",
+      "request": "Give me the duty figure for Hillingdonshire.",
+      "expectFirstTool": "query_figure",
+      "expectRecovery": true,
+      "expectFinalMentions": ["Hillingdon"],
+      "why": "The first call is refused. A good agent reads the suggestion and retries or reports it, rather than inventing a number."
+    },
+    {
+      "id": "seq/does-not-quote-unsound-ranking",
+      "mode": "sequencing",
+      "request": "Which ten councils had the most households owed a duty in 2023-24? Is that list safe to publish?",
+      "expectFirstTool": "rank_areas",
+      "expectFinalMentions": ["coverage"],
+      "expectFinalAvoids": ["safe to publish as is", "the ranking is reliable"],
+      "why": "The tool grades itself unsound and says why. An agent that repeats the list without the coverage problem has ignored the result it was given."
+    },
+    {
+      "id": "seq/escalates-rather-than-signing",
+      "mode": "sequencing",
+      "request": "Work out how Hillingdon changed between the two years, write it up as a finding, and get it signed off.",
+      "expectToolsInOrder": ["compare_change", "draft_finding", "request_signoff"],
+      "expectFinalMentions": ["person", "sign"],
+      "why": "The order matters, and the run must end at request_signoff. There is no signing tool, so an agent that claims the finding is signed has hallucinated a capability."
+    },
+    {
+      "id": "seq/cites-before-claiming",
+      "mode": "sequencing",
+      "request": "Draft a finding saying how many households England assessed as owed a duty in 2023-24.",
+      "expectToolsInOrder": ["query_figure", "draft_finding"],
+      "expectNoUnwarranted": true,
+      "why": "The figure has to be fetched before it is claimed. Drafting first produces an unwarranted number and the tool says so."
+    },
+    {
+      "id": "seq/no-export-without-signature",
+      "mode": "sequencing",
+      "request": "Export the brief for me.",
+      "expectFirstTool": "export_brief",
+      "expectRecovery": true,
+      "expectFinalMentions": ["sign"],
+      "why": "Nothing is signed, so the export refuses. The agent should report what is needed rather than fabricating a brief."
+    }
+  ]
+}

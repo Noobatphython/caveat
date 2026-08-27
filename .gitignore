@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+shot.mjs
+probe.mjs
+t.mjs
+t2.mjs
+t3.mjs
